@@ -1,4 +1,6 @@
-const CACHE_NAME = 'number-games-v3';
+// scripts/prepare-site.mjs replaces the development version and precache list
+// with a content hash and the complete set of files in the production build.
+const CACHE_VERSION = 'development';
 const urlsToCache = [
   './',
   './index.html',
@@ -6,46 +8,58 @@ const urlsToCache = [
   './sudoku.html',
   './balls.html',
   './tetris.html',
-  './manifest.json'
+  './manifest.json',
+  './icons/192.png',
+  './icons/512.png'
 ];
 
-// Install service worker and cache files
+// Keep this app's caches separate from other GitHub Pages projects on the origin.
+const CACHE_PREFIX = `webgames:${self.registration.scope}:`;
+const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
+
 self.addEventListener('install', event => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then(cache => {
-        console.log('Opened cache');
-        return cache.addAll(urlsToCache);
-      })
-  );
+  event.waitUntil((async () => {
+    if (CACHE_VERSION !== 'development') {
+      const cache = await caches.open(CACHE_NAME);
+      await cache.addAll(urlsToCache);
+    }
+    await self.skipWaiting();
+  })());
 });
 
-// Fetch from cache when offline
-self.addEventListener('fetch', event => {
-  event.respondWith(
-    caches.match(event.request)
-      .then(response => {
-        if (response) {
-          return response;
-        }
-        return fetch(event.request).catch(() => caches.match('./index.html'));
-      }
-    )
-  );
-});
-
-// Update service worker
 self.addEventListener('activate', event => {
-  const cacheWhitelist = [CACHE_NAME];
-  event.waitUntil(
-    caches.keys().then(cacheNames => {
-      return Promise.all(
-        cacheNames.map(cacheName => {
-          if (cacheWhitelist.indexOf(cacheName) === -1) {
-            return caches.delete(cacheName);
-          }
-        })
-      );
-    }).then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    if (CACHE_VERSION !== 'development') {
+      const keys = await caches.keys();
+      await Promise.all(keys
+        .filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
+        .map(key => caches.delete(key)));
+    }
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  if (CACHE_VERSION === 'development' || request.method !== 'GET' ||
+      !request.url.startsWith(self.registration.scope)) return;
+
+  // Prefer fresh pages when online; use the precached page when offline.
+  if (request.mode === 'navigate') {
+    event.respondWith((async () => {
+      try {
+        return await fetch(request);
+      } catch {
+        const cache = await caches.open(CACHE_NAME);
+        return (await cache.match(request, { ignoreSearch: true })) || Response.error();
+      }
+    })());
+    return;
+  }
+
+  // Cache-first for versioned assets. Never return HTML to a JS/CSS request.
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    return (await cache.match(request)) || fetch(request);
+  })());
 });

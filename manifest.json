@@ -1,7 +1,7 @@
 {
-  "name": "Gry Liczbowe - Make 10 & Sudoku",
+  "name": "Gry Liczbowe - WebGames",
   "short_name": "Gry Liczbowe",
-  "description": "Graj w Make 10 i Sudoku offline",
+  "description": "Graj w Make 10, Sudoku, Color Lines i Fluxwell offline",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#667eea",
